@@ -396,7 +396,7 @@ app.post("/api/config", async (req, res) => {
       return Number.isFinite(v) && v >= 0 ? Math.min(30, v) : (i === 0 ? 1.4 : 0.5);
     });
   }
-  if (isFinite(Number(b.lockBlur)) && Number(b.lockBlur) >= 0) c.lockBlur = Math.max(0, Math.min(80, Number(b.lockBlur)));
+  if (isFinite(Number(b.lockBlur)) && Number(b.lockBlur) >= -1) c.lockBlur = Math.max(-1, Math.min(80, Number(b.lockBlur)));
   if (typeof b.falKey === "string") c.falKey = b.falKey.trim();
   if (typeof b.lockCancelUrl === "string") c.lockCancelUrl = b.lockCancelUrl.trim();
   if (typeof b.lockEmergencyUrl === "string") c.lockEmergencyUrl = b.lockEmergencyUrl.trim();
