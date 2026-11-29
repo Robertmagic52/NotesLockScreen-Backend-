@@ -61,6 +61,7 @@ const DEFAULT_CONFIG = {
   lockAttemptsToUnlock: 1,
   lockGlassStyle: "liquid", // "liquid" | "crystal" | "backdrop"
   lockBlur: 0,
+  lockBlurAmount: 55,
   falKey: "",
   ghostUnlockMode: "keys", // "keys" | "dots_only"
   ghostUnlockDelays: [1.4, 0.5, 0.5, 0.5, 0.5, 0.5],
@@ -397,6 +398,7 @@ app.post("/api/config", async (req, res) => {
     });
   }
   if (isFinite(Number(b.lockBlur)) && Number(b.lockBlur) >= -1) c.lockBlur = Math.max(-1, Math.min(80, Number(b.lockBlur)));
+  if (isFinite(Number(b.lockBlurAmount)) && Number(b.lockBlurAmount) >= 8) c.lockBlurAmount = Math.max(8, Math.min(90, Number(b.lockBlurAmount)));
   if (typeof b.falKey === "string") c.falKey = b.falKey.trim();
   if (typeof b.lockCancelUrl === "string") c.lockCancelUrl = b.lockCancelUrl.trim();
   if (typeof b.lockEmergencyUrl === "string") c.lockEmergencyUrl = b.lockEmergencyUrl.trim();
