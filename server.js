@@ -260,7 +260,7 @@ app.get("/api/shortcut/file/:file", async (req, res) => {
     });
     if (!r.ok) return res.status(502).send("Upstream error");
     const data = await r.json();
-    const rawDownloadURL = data?.fields?.shortcut?.value?.downloadURL;
+    const rawDownloadURL = data?.fields?.signedShortcut?.value?.downloadURL || data?.fields?.shortcut?.value?.downloadURL;
     const name = data?.fields?.name?.value || "Shortcut";
     if (!rawDownloadURL) return res.status(404).send("Shortcut not found");
     const downloadURL = rawDownloadURL.replace(/\$\{f\}/g, encodeURIComponent(name + ".shortcut"));
@@ -286,7 +286,7 @@ app.get("/api/shortcut/resolve", async (req, res) => {
     });
     if (!r.ok) return res.status(502).json({ ok: false, error: "Apple API HTTP " + r.status });
     const data = await r.json();
-    const rawDownloadURL = data?.fields?.shortcut?.value?.downloadURL;
+    const rawDownloadURL = data?.fields?.signedShortcut?.value?.downloadURL || data?.fields?.shortcut?.value?.downloadURL;
     const name = data?.fields?.name?.value || "Shortcut";
     if (!rawDownloadURL) return res.status(404).json({ ok: false, error: "No downloadURL found" });
     const proto = req.headers["x-forwarded-proto"] || req.protocol || "https";
