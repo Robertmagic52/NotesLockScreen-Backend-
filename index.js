@@ -251,29 +251,44 @@ app.get("/api/heartbeat", (req, res) => {
 });
 
 /* ---------------- Config Sync ---------------- */
-app.get("/api/shortcut/file/:file", async (req, res) => {
+const _shortcutFileCache = new Map();
+async function handleShortcutFileReq(req, res) {
   try {
-    const id = String(req.params.file || "").replace(/\.shortcut$/i, "").replace(/[^a-f0-9]/gi, "");
+    let id = String(req.params.file || req.query.id || "").replace(/\.shortcut$/i, "").replace(/[^a-f0-9]/gi, "");
+    if (!id && req.query.url) {
+      const m = String(req.query.url).match(/icloud\.com\/shortcuts\/([a-f0-9]{16,64})/i);
+      if (m) id = m[1];
+    }
     if (!id) return res.status(400).send("Invalid shortcut ID");
-    const r = await fetch(`https://www.icloud.com/shortcuts/api/records/${id}`, {
-      headers: { "User-Agent": "Mozilla/5.0" }
-    });
-    if (!r.ok) return res.status(502).send("Upstream error");
-    const data = await r.json();
-    const rawDownloadURL = data?.fields?.signedShortcut?.value?.downloadURL || data?.fields?.shortcut?.value?.downloadURL;
-    const name = data?.fields?.name?.value || "Shortcut";
-    if (!rawDownloadURL) return res.status(404).send("Shortcut not found");
-    const downloadURL = rawDownloadURL.replace(/\$\{f\}/g, encodeURIComponent(name + ".shortcut"));
-    const fileRes = await fetch(downloadURL);
-    if (!fileRes.ok) return res.status(502).send("Download failed");
-    const buf = Buffer.from(await fileRes.arrayBuffer());
+    let entry = _shortcutFileCache.get(id);
+    if (!entry || (Date.now() - entry.ts) > 60 * 60 * 1000) {
+      const r = await fetch(`https://www.icloud.com/shortcuts/api/records/${id}`, {
+        headers: { "User-Agent": "Mozilla/5.0" }
+      });
+      if (!r.ok) return res.status(502).send("Upstream error");
+      const data = await r.json();
+      const rawDownloadURL = data?.fields?.signedShortcut?.value?.downloadURL || data?.fields?.shortcut?.value?.downloadURL;
+      const name = String(data?.fields?.name?.value || "Shortcut").replace(/["\\/\r\n]+/g, "").trim() || "Shortcut";
+      if (!rawDownloadURL) return res.status(404).send("Shortcut not found");
+      const downloadURL = rawDownloadURL.replace(/\$\{f\}/g, encodeURIComponent(name + ".shortcut"));
+      const fileRes = await fetch(downloadURL);
+      if (!fileRes.ok) return res.status(502).send("Download failed");
+      const buf = Buffer.from(await fileRes.arrayBuffer());
+      entry = { buf, name, ts: Date.now() };
+      _shortcutFileCache.set(id, entry);
+    }
     res.setHeader("Content-Type", "application/octet-stream");
-    res.setHeader("Content-Disposition", `attachment; filename="${name.replace(/"/g, "")}.shortcut"`);
-    res.send(buf);
+    res.setHeader("Content-Disposition", `attachment; filename="${entry.name}.shortcut"`);
+    res.setHeader("X-Shortcut-Name", entry.name);
+    res.setHeader("Access-Control-Expose-Headers", "X-Shortcut-Name, Content-Disposition");
+    res.setHeader("Cache-Control", "public, max-age=3600");
+    res.send(entry.buf);
   } catch (err) {
     res.status(500).send(String(err.message || err));
   }
-});
+}
+app.get("/api/shortcut/file", handleShortcutFileReq);
+app.get("/api/shortcut/file/:file", handleShortcutFileReq);
 
 app.get("/api/shortcut/resolve", async (req, res) => {
   try {
@@ -362,7 +377,7 @@ app.post("/api/config", async (req, res) => {
     const allowedLinkKeys = ["shortcut","screenshotTap","screenshotBottom","lockCancel","lockEmergency","share","more","done","undo","checklist","paperclip","markup","compose","aa","table"];
     const nextSafari = Object.assign({}, c.linkSafari || {});
     for (const k of allowedLinkKeys) {
-      if (typeof b.linkSafari[k] === "boolean" || b.linkSafari[k] === "shortcuts") nextSafari[k] = b.linkSafari[k];
+      if (typeof b.linkSafari[k] === "boolean" || b.linkSafari[k] === "shortcuts" || b.linkSafari[k] === "share_file") nextSafari[k] = b.linkSafari[k];
     }
     c.linkSafari = nextSafari;
   }
