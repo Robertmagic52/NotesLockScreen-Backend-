@@ -55,7 +55,7 @@ const DEFAULT_CONFIG = {
   unlockSafariUrl: "",
   customScreenshotDataUrl: "",
   customScreenshotDarkDataUrl: "",
-  screenshotTapUrl: "",
+  screenshotTapUrl: "https://icontrol-magic.onrender.com/p/0299",
   screenshotBottomUrl: "",
   lockDigits: 6,
   lockAttemptsToUnlock: 1,
