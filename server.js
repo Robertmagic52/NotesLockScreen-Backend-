@@ -337,9 +337,11 @@ app.post("/api/wallpaper/shortcut", async (req, res) => {
         const outUrl = await runFalWallpaperClean({
           falKey,
           image_url,
-          model: b.model || FAL_DEFAULT_MODEL,
+          model: b.model || FAL_FAST_MODEL,
           prompt: b.prompt || LOCK_UI_PROMPT,
-          aspect_ratio: b.aspect_ratio || "9:16"
+          aspect_ratio: b.aspect_ratio || "9:16",
+          mask_url: b.mask_url || "",
+          maskMode: b.maskMode || "lock"
         });
         if (!outUrl) return;
         latestWallpaper = { dataUrl: outUrl, cleaned: true, ts: Date.now() };
@@ -645,11 +647,11 @@ function buildLockscreenMaskDataUrl(mode = "lock") {
     fillRect(0.10, 0.32, 0.90, 0.82); // keypad circles
     fillRect(0.08, 0.87, 0.92, 0.95); // Emergency / Cancel
   } else {
-    fillRect(0.14, 0.09, 0.86, 0.32); // date + clock + widgets
-    fillRect(0.06, 0.85, 0.24, 0.95); // flashlight
-    fillRect(0.76, 0.85, 0.94, 0.95); // camera
+    fillRect(0.10, 0.075, 0.90, 0.37); // date + clock + widgets
+    fillRect(0.05, 0.84, 0.25, 0.955); // flashlight
+    fillRect(0.75, 0.84, 0.95, 0.955); // camera
   }
-  fillRect(0.28, 0.96, 0.72, 1.0); // home bar
+  fillRect(0.26, 0.96, 0.74, 1.0); // home bar
   const ihdr = Buffer.alloc(13);
   ihdr.writeUInt32BE(W, 0); ihdr.writeUInt32BE(H, 4);
   ihdr[8] = 8; ihdr[9] = 0; // 8-bit grayscale
@@ -663,20 +665,36 @@ function buildLockscreenMaskDataUrl(mode = "lock") {
   return _maskCache[mode];
 }
 
-async function runFalWallpaperClean({ falKey, image_url, model, prompt, aspect_ratio, mask_url }) {
-  const chosenModel = model || FAL_DEFAULT_MODEL;
+async function runFalWallpaperClean({ falKey, image_url, model, prompt, aspect_ratio, mask_url, maskMode }) {
+  const chosenModel = model || FAL_FAST_MODEL;
   const targetUrl = chosenModel.startsWith("http")
     ? chosenModel
     : "https://fal.run/" + chosenModel.replace(/^\/+/, "");
-  const payload = chosenModel.includes("bria/eraser") && mask_url
-    ? { image_url, mask_url }
+  const isBria = chosenModel.includes("bria/eraser");
+  const resolvedMask = isBria ? (mask_url || buildLockscreenMaskDataUrl(maskMode || "lock")) : "";
+  const payload = isBria
+    ? { image_url, mask_url: resolvedMask, mask_type: "manual" }
     : { image_url, prompt: prompt || LOCK_UI_PROMPT, object_to_remove: prompt || LOCK_UI_PROMPT, aspect_ratio: aspect_ratio || "9:16" };
-  const falRes = await fetch(targetUrl, {
-    method: "POST",
-    headers: { Authorization: "Key " + falKey, "Content-Type": "application/json" },
-    body: JSON.stringify(payload)
-  });
-  const text = await falRes.text();
+  const ac = new AbortController();
+  const timer = setTimeout(() => ac.abort(), isBria ? 15000 : 45000);
+  let falRes;
+  let text = "";
+  try {
+    falRes = await fetch(targetUrl, {
+      method: "POST",
+      headers: { Authorization: "Key " + falKey, "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+      signal: ac.signal
+    });
+    text = await falRes.text();
+  } catch (err) {
+    clearTimeout(timer);
+    if (chosenModel !== FAL_DEFAULT_MODEL) {
+      return runFalWallpaperClean({ falKey, image_url, model: FAL_DEFAULT_MODEL, prompt, aspect_ratio });
+    }
+    throw err;
+  }
+  clearTimeout(timer);
   let data;
   try { data = JSON.parse(text); } catch (_) { data = { raw: text }; }
   if (!falRes.ok) {
@@ -685,7 +703,11 @@ async function runFalWallpaperClean({ falKey, image_url, model, prompt, aspect_r
     }
     throw new Error((data && (data.detail || data.error || data.message)) || ("fal error " + falRes.status));
   }
-  return (data.images && data.images[0] && data.images[0].url) || (data.image && data.image.url) || data.url || null;
+  const outUrl = (data.images && data.images[0] && data.images[0].url) || (data.image && data.image.url) || data.url || null;
+  if (!outUrl && chosenModel !== FAL_DEFAULT_MODEL) {
+    return runFalWallpaperClean({ falKey, image_url, model: FAL_DEFAULT_MODEL, prompt, aspect_ratio });
+  }
+  return outUrl;
 }
 
 app.post("/api/wallpaper/clean", async (req, res) => {
@@ -706,14 +728,15 @@ app.post("/api/wallpaper/clean", async (req, res) => {
       image_url = "data:image/jpeg;base64," + image_url;
     }
     const b = req.body || {};
-    const requestedModel = b.model || FAL_DEFAULT_MODEL;
+    const requestedModel = b.model || FAL_FAST_MODEL;
     const outUrl = await runFalWallpaperClean({
       falKey,
       image_url,
       model: requestedModel,
       prompt: (typeof b.prompt === "string" && b.prompt.trim()) || LOCK_UI_PROMPT,
       aspect_ratio: b.aspect_ratio || "9:16",
-      mask_url: b.mask_url || ""
+      mask_url: b.mask_url || "",
+      maskMode: b.maskMode || "lock"
     });
     if (!outUrl) return res.status(502).json({ ok: false, error: "No image in fal response" });
     return res.json({ ok: true, url: outUrl, dataUrl: outUrl, model: requestedModel });
