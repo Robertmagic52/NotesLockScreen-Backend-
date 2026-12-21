@@ -51,6 +51,7 @@ const DEFAULT_CONFIG = {
   },
   buttonRedirectEnabled: {},
   notesTheme: "auto",
+  typoTriggerLine: 0,
   unlockOutcome: "quit", // "quit" | "notes" | "screenshot" | "safari" | "smartcalc"
   unlockSafariUrl: "",
   customScreenshotDataUrl: "",
@@ -398,6 +399,7 @@ app.post("/api/config", async (req, res) => {
     c.buttonRedirectEnabled = nextEn;
   }
   if (["dark", "light", "auto"].includes(b.notesTheme)) c.notesTheme = b.notesTheme;
+  if (isFinite(Number(b.typoTriggerLine)) && Number(b.typoTriggerLine) >= 0) c.typoTriggerLine = Math.max(0, Math.min(10, Math.round(Number(b.typoTriggerLine))));
   if (["quit", "notes", "screenshot", "safari", "smartcalc"].includes(b.unlockOutcome)) c.unlockOutcome = b.unlockOutcome;
   if (typeof b.unlockSafariUrl === "string") c.unlockSafariUrl = b.unlockSafariUrl.trim();
   if (typeof b.customScreenshotDataUrl === "string") c.customScreenshotDataUrl = b.customScreenshotDataUrl;
